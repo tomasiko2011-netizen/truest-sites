@@ -1180,6 +1180,10 @@
           <button type="submit" class="btn btn-primary btn-full" style="margin-top:4px;">
             🚀 Отправить заявку
           </button>
+          <div id="leadError" role="alert" style="display:none;margin-top:14px;padding:14px;border:1px solid #ff6b6b;border-radius:10px;text-align:center">
+            Не удалось отправить заявку. Попробуйте ещё раз или
+            <a href="https://wa.me/77010770199" target="_blank" rel="noopener" style="color:#25d366;font-weight:700;text-decoration:underline">напишите нам в WhatsApp</a>.
+          </div>
         </form>
       </div>
     </div>
@@ -1266,6 +1270,28 @@
   fadeEls.forEach(el => observer.observe(el));
 
   // ── Lead form submission ──
+  // Заявка уходит в общий приём, оттуда в Telegram. Успех показываем только после подтверждения.
+  const LEAD_URL = 'https://bots.truestlab.com/api/lead';
+
+  async function sendLead(payload) {
+    const res = await fetch(LEAD_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) throw new Error('lead_' + res.status);
+  }
+
+  function showLeadError(payload) {
+    const text = ['Здравствуйте! Заявка с ' + payload.source, 'Имя: ' + payload.name, 'Контакт: ' + payload.phone,
+      payload.company && 'Компания: ' + payload.company, payload.product && 'Интересует: ' + payload.product, payload.message]
+      .filter(Boolean).join('\n');
+    const box = document.getElementById('leadError');
+    box.querySelector('a').href = 'https://wa.me/77010770199?text=' + encodeURIComponent(text);
+    box.style.display = 'block';
+  }
+
   const form = document.getElementById('leadForm');
   const successMsg = document.getElementById('successMsg');
 
@@ -1283,33 +1309,29 @@
     }
 
     const btn = form.querySelector('button[type="submit"]');
+    btn.dataset.text = btn.textContent;
     btn.disabled = true;
     btn.textContent = '⏳ Отправляем...';
 
     const payload = {
       name,
       phone,
-      service: form.service.value,
+      product: form.service.value ? form.service.selectedOptions[0].textContent.trim() : '',
       message: form.message.value.trim(),
-      source: 'sites.truestlab.com',
-      timestamp: new Date().toISOString()
+      source: 'sites.truestlab.com'
     };
+    const btnText = btn.dataset.text;
+    document.getElementById('leadError').style.display = 'none';
 
     try {
-      // POST to /api/lead — show success regardless for now
-      await fetch('/api/lead', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }).catch(() => {}); // ignore network errors in demo
-
+      await sendLead(payload);
       form.style.display = 'none';
       successMsg.style.display = 'block';
-
     } catch (err) {
-      // Still show success (demo mode)
-      form.style.display = 'none';
-      successMsg.style.display = 'block';
+      console.error(err);
+      showLeadError(payload);
+      btn.disabled = false;
+      btn.textContent = btnText;
     }
   });
 
